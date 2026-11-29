@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <link rel="icon" href="data:,">
+    <title>ig:choq.yn Lab · Óptica Geométrica Realista 2D</title>
+
+    <!-- Tailwind CSS, React 18, ReactDOM y Babel -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- KaTeX para fórmulas físicas y matemáticas nítidas -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap');
+
+        html, body { margin: 0; padding: 0; background: #03050d; }
+        body { font-family: 'Nunito', sans-serif; overflow-x: hidden; -webkit-tap-highlight-color: transparent; color: #fff; }
+        button { user-select: none; -webkit-user-select: none; min-height: 44px; min-width: 44px; }
+        html { font-size: clamp(14px, min(calc(5px + 0.83vw), calc(3px + 1.75vh)), 40px); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+        html, body { max-width: 100%; overflow-x: hidden; }
+
+        .app-bg {
+            background:
+                radial-gradient(circle at 15% 15%, rgba(0, 240, 255, 0.10), transparent 45%),
+                radial-gradient(circle at 85% 85%, rgba(255, 46, 147, 0.08), transparent 45%),
+                linear-gradient(135deg, #03050d 0%, #080c1f 50%, #03050d 100%);
+        }
+
+        .neon-text { background: linear-gradient(90deg, #00f0ff, #ff3df2, #ffe600); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        .neon-text-big { background: linear-gradient(90deg, #00f0ff 0%, #ff3df2 40%, #ff9a00 70%, #c6ff00 100%); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 16px rgba(0,240,255,0.4)); }
+
+        @keyframes floatUp { 0% { transform: translateY(105vh) rotate(0deg); } 100% { transform: translateY(-110vh) rotate(360deg); } }
+        @keyframes owlFloat { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-6px); } }
+        .owl-float { animation: owlFloat 3s ease-in-out infinite; }
+
+        .thin-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+        .thin-scroll::-webkit-scrollbar-thumb { background: rgba(124,58,237,0.45); border-radius: 9999px; }
+        .thin-scroll { scrollbar-width: thin; scrollbar-color: rgba(124,58,237,0.45) transparent; }
+
+        .safe-x { padding-left: max(0.6rem, env(safe-area-inset-left)); padding-right: max(0.6rem, env(safe-area-inset-right)); }
+        .safe-t { padding-top: max(0.5rem, env(safe-area-inset-top)); }
+        .safe-b { padding-bottom: max(0.4rem, env(safe-area-inset-bottom)); }
+        .screen-min { min-height: 100vh; min-height: 100dvh; }
+
+        .ex-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.35rem; }
+        @media (min-width: 768px) { .ex-nav { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, memo, useCallback } = React;
+
+        const Icon = ({ paths, className = "", size = 24, fill = "none", strokeWidth = "2.5" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} dangerouslySetInnerHTML={{ __html: paths }} />
+        );
+        const Home = (p) => <Icon {...p} paths='<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>' />;
+        const Rocket = (p) => <Icon {...p} paths='<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>' />;
+
+        const AudioController = {
+            ctx: null, muted: false,
+            init: function() {
+                if (this.ctx) return;
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (AudioContext) this.ctx = new AudioContext();
+            },
+            play: function(type) {
+                if (this.muted || !this.ctx) return;
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                const now = this.ctx.currentTime;
+                if (type === 'pop') {
+                    osc.type = 'sine'; osc.frequency.setValueAtTime(520, now);
+                    osc.frequency.exponentialRampToValueAtTime(840, now + 0.1);
+                    gain.gain.setValueAtTime(0.15, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                    osc.start(now); osc.stop(now + 0.1);
+                }
+            }
+        };
+        const sfx = (t) => { AudioController.init(); AudioController.play(t); };
+
+        const KT_OPTS = { throwOnError: false, strict: false, trust: true };
+        const Tex = memo(({ tex, className = '', block = false }) => {
+            const ref = useRef(null);
+            useEffect(() => {
+                if (!ref.current || !window.katex) return;
+                try { window.katex.render((block ? '\\displaystyle ' : '') + tex, ref.current, KT_OPTS); }
+                catch (e) { ref.current.textContent = tex; }
+            }, [tex, block]);
+            return <span ref={ref} className={`${block ? 'block' : 'inline'}`} />;
+        });
+
+        const Tx = ({ text }) => (
+            <>{String(text).split('$').map((seg, i) => i % 2 ? <span key={i}><Tex tex={seg} /></span> : seg.split('**').map((p, j) => j % 2 ? <strong key={j} className="font-black text-[#ff2e93]">{p}</strong> : <span key={j}>{p}</span>))}</>
+        );
+
+        const OwlSays = ({ text }) => (
+            <div className="flex items-end gap-3">
+                <div className="shrink-0 pt-1 owl-float">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-b from-[#1e1b4b] to-[#0a0322] border-[2px] border-[#00f0ff] p-1 flex items-center justify-center shadow-lg">
+                        <svg viewBox="0 0 120 120" className="w-full h-full">
+                            <ellipse cx="60" cy="74" rx="28" ry="31" fill="#3b82f6" stroke="#60a5fa" strokeWidth="1.5"/>
+                            <ellipse cx="60" cy="78" rx="19" ry="22" fill="#fef08a"/>
+                            <circle cx="49" cy="41" r="10" fill="#dbeafe" stroke="#00f0ff" strokeWidth="2"/>
+                            <circle cx="71" cy="41" r="10" fill="#dbeafe" stroke="#00f0ff" strokeWidth="2"/>
+                            <circle cx="49" cy="41" r="4" fill="#0f172a"/>
+                            <circle cx="71" cy="41" r="4" fill="#0f172a"/>
+                            <polygon points="56,47 64,47 60,55" fill="#f59e0b"/>
+                        </svg>
+                    </div>
+                </div>
+                <div className="relative flex-1 bg-white text-slate-800 rounded-2xl rounded-bl-sm px-3.5 py-2 font-bold text-xs sm:text-sm leading-snug border-[3px] border-[#00f0ff] shadow-xl">
+                    <div className="text-[10px] font-black uppercase tracking-wider text-[#0284c7] mb-0.5">🦉 Prof. Búho · ig:choq.yn</div>
+                    <Tx text={text} />
+                </div>
+            </div>
+        );
+
+        const MODULES = [
+            {
+                id: 1, emoji: '🔍', color: '#00c8ff', tag: 'Lente Convergente Realista', short: 'Lente Gauss',
+                stmt: 'Arrastra directamente el **Objeto** en el gráfico o usa los controles deslizantes para simular el comportamiento óptico real con trazado fotométrico.',
+                steps: [
+                    { t: 'Interactividad Gráfica Avanzada', tex: ['d_o > f \\implies \\text{Imagen Real Invertida}'], say: 'Puedes hacer clic y arrastrar la flecha amarilla del Objeto en cualquier dirección sobre el eje. Sígueme en ig:choq.yn para más herramientas científicas.' },
+                    { t: 'Óptica Geométrica Precisa', tex: ['\\frac{1}{f} = \\frac{1}{d_o} + \\frac{1}{d_i}', 'm = -\\frac{d_i}{d_o}'], say: 'Los rayos luminosos (paralelo, central y focal) se actualizan dinámicamente con gradientes de alta fidelidad. ¡Increíble realismo! 🎉' }
+                ]
+            }
+        ];
+
+        const RealisticOpticsCanvas = () => {
+            const canvasRef = useRef(null);
+            const [objDist, setObjDist] = useState(20);
+            const [objHeight, setObjHeight] = useState(70);
+            const [focal, setFocal] = useState(10);
+            const [colorMode, setColorMode] = useState('verde');
+            const [zoom, setZoom] = useState(100);
+            const [isDragging, setIsDragging] = useState(false);
+
+            const getScale = (z) => 12 * (z / 100);
+
+            const handleMouseDown = (e) => {
+                sfx('pop');
+                setIsDragging(true);
+            };
+
+            const handleMouseMove = (e) => {
+                if (!isDragging) return;
+                const cv = canvasRef.current;
+                if (!cv) return;
+                const rect = cv.getBoundingClientRect();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const x = clientX - rect.left;
+                const lensX = cv.width * 0.5;
+                const scale = getScale(zoom);
+                const newDist = (lensX - x) / scale;
+                if (newDist >= 6 && newDist <= 42) {
+                    setObjDist(Math.round(newDist * 10) / 10);
+                }
+            };
+
+            const handleMouseUp = () => setIsDragging(false);
+
+            useEffect(() => {
+                const cv = canvasRef.current;
+                if (!cv) return;
+                const ctx = cv.getContext('2d');
+                const w = cv.clientWidth, h = cv.clientHeight;
+                if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+
+                ctx.clearRect(0, 0, w, h);
+
+                ctx.fillStyle = '#03050d';
+                ctx.fillRect(0, 0, w, h);
+
+                ctx.strokeStyle = 'rgba(0, 240, 255, 0.04)';
+                ctx.lineWidth = 1;
+                for (let x = 0; x < w; x += 25) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+                for (let y = 0; y < h; y += 25) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+
+                const centerY = h * 0.5;
+                const lensX = w * 0.5;
+                const scale = getScale(zoom);
+
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+                ctx.lineWidth = 1.5;
+                ctx.setLineDash([10, 8]);
+                ctx.beginPath(); ctx.moveTo(30, centerY); ctx.lineTo(w - 30, centerY); ctx.stroke();
+                ctx.setLineDash([]);
+
+                const fPx = focal * scale;
+                const fx1 = lensX - fPx;
+                const fx2 = lensX + fPx;
+
+                [ { x: fx1, label: 'F' }, { x: fx2, label: "F'" } ].forEach(pt => {
+                    ctx.beginPath(); ctx.arc(pt.x, centerY, 5, 0, Math.PI * 2);
+                    ctx.fillStyle = '#facc15'; ctx.shadowColor = '#facc15'; ctx.shadowBlur = 8; ctx.fill(); ctx.shadowBlur = 0;
+                    ctx.fillStyle = '#facc15'; ctx.font = 'bold 13px Nunito'; ctx.fillText(pt.label, pt.x - 4, centerY + 24);
+                });
+
+                ctx.save();
+                const lensH = 200;
+                ctx.beginPath();
+                ctx.ellipse(lensX, centerY, 16, lensH / 2, 0, 0, Math.PI * 2);
+                const lensGrad = ctx.createLinearGradient(lensX - 16, 0, lensX + 16, 0);
+                lensGrad.addColorStop(0, 'rgba(0, 240, 255, 0.35)');
+                lensGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.6)');
+                lensGrad.addColorStop(1, 'rgba(0, 240, 255, 0.35)');
+                ctx.fillStyle = lensGrad; ctx.fill();
+                ctx.strokeStyle = '#00f0ff'; ctx.lineWidth = 3; ctx.shadowColor = '#00f0ff'; ctx.shadowBlur = 12; ctx.stroke();
+                ctx.fillStyle = '#ffffff'; ctx.font = 'bold 12px Nunito'; ctx.fillText('Lente O', lensX + 20, centerY - lensH / 2 - 6);
+                ctx.restore();
+
+                const objX = lensX - objDist * scale;
+                const objH = objHeight;
+                ctx.save();
+                const objGrad = ctx.createLinearGradient(objX, centerY, objX, centerY - objH);
+                objGrad.addColorStop(0, '#ca8a04');
+                objGrad.addColorStop(1, '#facc15');
+                ctx.strokeStyle = objGrad; ctx.fillStyle = '#facc15'; ctx.lineWidth = 5; ctx.shadowColor = '#facc15'; ctx.shadowBlur = 10;
+                ctx.beginPath(); ctx.moveTo(objX, centerY); ctx.lineTo(objX, centerY - objH); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(objX, centerY - objH); ctx.lineTo(objX - 9, centerY - objH + 16); ctx.lineTo(objX + 9, centerY - objH + 16); ctx.fill();
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = '#facc15'; ctx.font = 'bold 13px Nunito'; ctx.fillText('Objeto (Arrástrame)', objX - 45, centerY + 26);
+                ctx.restore();
+
+                const doVal = objDist;
+                const fVal = focal;
+                let diVal = Math.abs(doVal - fVal) > 0.1 ? (doVal * fVal) / (doVal - fVal) : 999;
+                const imgX = lensX + diVal * scale;
+                const m = -diVal / doVal;
+                const imgH = objH * m;
+
+                ctx.save();
+                ctx.strokeStyle = 'rgba(203, 213, 225, 0.8)'; ctx.lineWidth = 6; ctx.shadowColor = '#cbd5e1'; ctx.shadowBlur = 8;
+                ctx.beginPath(); ctx.moveTo(imgX, centerY - 130); ctx.lineTo(imgX, centerY + 130); ctx.stroke();
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 12px Nunito'; ctx.fillText('Pantalla', imgX - 25, centerY - 138);
+                ctx.restore();
+
+                ctx.save();
+                const rayColor = colorMode === 'rojo' ? '#ef4444' : colorMode === 'azul' ? '#3b82f6' : '#10b981';
+                const imgGrad = ctx.createLinearGradient(imgX, centerY, imgX, centerY - imgH);
+                imgGrad.addColorStop(0, rayColor);
+                imgGrad.addColorStop(1, '#6ee7b7');
+                ctx.strokeStyle = imgGrad; ctx.fillStyle = '#34d399'; ctx.lineWidth = 4.5; ctx.shadowColor = rayColor; ctx.shadowBlur = 14;
+                ctx.beginPath(); ctx.moveTo(imgX, centerY); ctx.lineTo(imgX, centerY - imgH); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(imgX, centerY - imgH); ctx.lineTo(imgX - 8, centerY - imgH + (imgH > 0 ? 16 : -16)); ctx.lineTo(imgX + 8, centerY - imgH + (imgH > 0 ? 16 : -16)); ctx.fill();
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = '#34d399'; ctx.font = 'bold 13px Nunito'; ctx.fillText(diVal > 0 ? 'Imagen Real' : 'Imagen Virtual', imgX - 42, centerY - imgH - 14);
+                ctx.restore();
+
+                const topObjY = centerY - objH;
+                const topImgY = centerY - imgH;
+
+                const drawRay = (x1, y1, x2, y2, col, glow = true) => {
+                    ctx.save();
+                    ctx.strokeStyle = col; ctx.lineWidth = 2.2;
+                    if (glow) { ctx.shadowColor = col; ctx.shadowBlur = 8; }
+                    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+                    ctx.restore();
+                };
+
+                drawRay(objX, topObjY, lensX, topObjY, rayColor);
+                drawRay(lensX, topObjY, w, topObjY + (w - lensX) * ((topImgY - topObjY) / (imgX - lensX)), rayColor);
+                drawRay(objX, topObjY, w, centerY + (w - lensX) * ((centerY - topObjY) / (lensX - objX)), '#a855f7');
+                drawRay(objX, topObjY, fx1, centerY, '#fbbf24');
+                drawRay(fx1, centerY, lensX, topObjY, '#fbbf24');
+                drawRay(lensX, topObjY, w, topObjY, '#fbbf24');
+
+                ctx.save();
+                ctx.fillStyle = '#fef08a';
+                ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 10;
+                ctx.fillRect(lensX - 380, h - 36, 760, 24);
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = '#713f12'; ctx.font = 'bold 10px Nunito';
+                for (let cm = -32; cm <= 32; cm += 4) {
+                    const tickX = lensX + cm * scale;
+                    if (tickX > 25 && tickX < w - 25) {
+                        ctx.fillRect(tickX, h - 36, 1.5, 8);
+                        ctx.fillText(`${cm}cm`, tickX - 10, h - 14);
+                    }
+                }
+                ctx.restore();
+
+            }, [objDist, objHeight, focal, colorMode, zoom]);
+
+            return (
+                <div className="flex flex-col gap-2 h-full min-h-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0c102b] p-2.5 rounded-2xl border border-cyan-500/40 shadow-md">
+                        <div className="flex items-center gap-1.5">
+                            <span className="px-3 py-1 rounded-xl bg-[#00f0ff] text-slate-950 font-black text-xs">Ideal Pro (Gauss)</span>
+                            <span className="px-3 py-1 rounded-xl bg-slate-800 text-white/70 font-bold text-xs">Snell Fotométrico</span>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                            <button onClick={() => setColorMode('rojo')} className={`px-2.5 py-1 rounded-xl text-xs font-black border ${colorMode === 'rojo' ? 'bg-red-500 text-white border-red-300' : 'bg-slate-800 text-white/70 border-slate-700'}`}>🔴 Rojo</button>
+                            <button onClick={() => setColorMode('verde')} className={`px-2.5 py-1 rounded-xl text-xs font-black border ${colorMode === 'verde' ? 'bg-emerald-500 text-white border-emerald-300' : 'bg-slate-800 text-white/70 border-slate-700'}`}>🟢 Verde</button>
+                            <button onClick={() => setColorMode('azul')} className={`px-2.5 py-1 rounded-xl text-xs font-black border ${colorMode === 'azul' ? 'bg-blue-500 text-white border-blue-300' : 'bg-slate-800 text-white/70 border-slate-700'}`}>🔵 Azul</button>
+                            <div className="flex items-center gap-1 bg-slate-800 px-2 py-1 rounded-xl border border-slate-700">
+                                <button onClick={() => setZoom(z => Math.max(70, z - 15))} className="w-6 h-6 flex items-center justify-center font-black">-</button>
+                                <span className="text-xs font-bold w-10 text-center">{zoom}%</span>
+                                <button onClick={() => setZoom(z => Math.min(150, z + 15))} className="w-6 h-6 flex items-center justify-center font-black">+</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="relative flex-1 min-h-[340px] rounded-2xl overflow-hidden bg-[#03050d] border-[3px] border-cyan-400/60 shadow-inner">
+                        <canvas
+                            ref={canvasRef}
+                            onMouseDown={handleMouseDown}
+                            onMouseMove={handleMouseMove}
+                            onMouseUp={handleMouseUp}
+                            onMouseLeave={handleMouseUp}
+                            onTouchStart={handleMouseDown}
+                            onTouchMove={handleMouseMove}
+                            onTouchEnd={handleMouseUp}
+                            className="w-full h-full block cursor-ew-resize"
+                        />
+                        <div className="absolute top-2.5 right-2.5 bg-black/70 backdrop-blur-md px-3 py-1 rounded-xl border border-cyan-400/40 text-[11px] font-black text-cyan-300 pointer-events-none">
+                            💡 Haz clic y arrastra el objeto horizontalmente
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 bg-[#0c102b] p-3 rounded-2xl border border-cyan-500/40 text-slate-800">
+                        <div className="bg-white/95 rounded-xl p-2 border border-slate-200">
+                            <div className="text-[10px] font-black uppercase text-slate-500">Naturaleza</div>
+                            <div className="text-xs sm:text-sm font-black text-emerald-600 mt-0.5">Real · Invertida</div>
+                        </div>
+                        <div className="bg-white/95 rounded-xl p-2 border border-slate-200">
+                            <div className="text-[10px] font-black uppercase text-slate-500">Focal F</div>
+                            <div className="flex items-center gap-1 mt-0.5">
+                                <span className="text-xs sm:text-sm font-black text-slate-900">+{focal.toFixed(1)} cm</span>
+                                <input type="range" min="6" max="22" step="0.5" value={focal} onChange={e => setFocal(parseFloat(e.target.value))} className="w-16 accent-cyan-600" />
+                            </div>
+                        </div>
+                        <div className="bg-white/95 rounded-xl p-2 border border-slate-200">
+                            <div className="text-[10px] font-black uppercase text-slate-500">Objeto D.</div>
+                            <div className="flex items-center gap-1 mt-0.5">
+                                <span className="text-xs sm:text-sm font-black text-slate-900">{objDist.toFixed(1)} cm</span>
+                                <input type="range" min="8" max="40" step="0.5" value={objDist} onChange={e => setObjDist(parseFloat(e.target.value))} className="w-16 accent-cyan-600" />
+                            </div>
+                        </div>
+                        <div className="bg-white/95 rounded-xl p-2 border border-slate-200">
+                            <div className="text-[10px] font-black uppercase text-slate-500">Imagen D.</div>
+                            <div className="text-xs sm:text-sm font-black text-slate-900 mt-0.5">
+                                {Math.abs((objDist * focal) / (objDist - focal)) > 900 ? 'Infinito' : `+${((objDist * focal) / (objDist - focal)).toFixed(1)} cm`}
+                            </div>
+                        </div>
+                        <div className="col-span-2 sm:col-span-1 bg-white/95 rounded-xl p-2 border border-slate-200">
+                            <div className="text-[10px] font-black uppercase text-slate-500">Aumento M</div>
+                            <div className="text-xs sm:text-sm font-black text-indigo-700 mt-0.5">
+                                {((- (objDist * focal) / (objDist - focal)) / objDist).toFixed(2)}x
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const Lab = ({ idx, setIdx, done, markDone, goHome }) => {
+            const mod = MODULES[idx], steps = mod.steps, last = steps.length - 1;
+            const [step, setStep] = useState(0);
+
+            const next = () => {
+                if (step < last) { setStep(s => s + 1); sfx('pop'); }
+                else { markDone(mod.id); }
+            };
+
+            return (
+                <div className="relative z-10 flex flex-col gap-2 safe-x safe-t safe-b screen-min">
+                    <header className="flex items-center gap-2">
+                        <button onClick={() => { sfx('pop'); goHome(); }} className="h-11 px-3 rounded-2xl bg-white/10 border-2 border-white/30 text-white font-black flex items-center gap-1.5">
+                            <Home size={20} /><span>Portada</span>
+                        </button>
+                        <div className="flex-1 min-w-0">
+                            <span className="text-[#ffe600] font-black text-base sm:text-xl">ig:choq.yn Lab</span>
+                            <span className="text-white/70"> · Óptica Realista 2D</span>
+                        </div>
+                    </header>
+
+                    <main className="flex-1 flex flex-col bg-[#070b1f] rounded-[1.6rem] border-4 border-cyan-400/60 p-3 shadow-2xl">
+                        <div className="mb-2 text-white font-extrabold text-sm sm:text-base">
+                            <Tx text={mod.stmt} />
+                        </div>
+
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 flex-1 min-h-[420px]">
+                            <div className="lg:col-span-2 flex flex-col bg-[#03050d] rounded-2xl p-2 border border-cyan-500/40">
+                                <RealisticOpticsCanvas />
+                            </div>
+
+                            <div className="flex flex-col gap-3 bg-gradient-to-b from-[#f5e1ff] to-[#d9c2ff] rounded-2xl p-3 text-slate-800">
+                                <div className="text-xs font-black uppercase tracking-widest text-[#7c3aed]">Guía Interactiva</div>
+                                <div className="flex-1 space-y-2">
+                                    {steps.slice(0, step + 1).map((s, i) => (
+                                        <div key={i} className="bg-white rounded-xl p-2.5 border-2 border-[#ff2e93]">
+                                            <div className="text-xs font-black text-[#ff2e93]">{i + 1}. {s.t}</div>
+                                            <div className="mt-1"><Tex block tex={s.tex[0]} /></div>
+                                        </div>
+                                    ))}
+                                </div>
+                                <OwlSays text={steps[step].say} />
+                                <button onClick={next} className="w-full py-2.5 rounded-2xl font-black bg-gradient-to-r from-[#ff2e93] to-[#ff9a00] text-white border-2 border-[#b4235f] shadow-md">
+                                    {step < last ? '¡Siguiente Explicación!' : '¡Laboratorio Completado! 🎉'}
+                                </button>
+                            </div>
+                        </div>
+                    </main>
+                </div>
+            );
+        };
+
+        const Cover = ({ start }) => (
+            <div className="relative z-10 screen-min flex flex-col items-center justify-center gap-4 p-4 text-center">
+                <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 border-2 border-yellow-300 font-black text-[#ffe600] text-sm">
+                    <Rocket size={18} /> ig:choq.yn Lab · Física 2D
+                </div>
+                <h1 className="font-black uppercase tracking-tight text-3xl sm:text-6xl neon-text-big">
+                    Laboratorio de Óptica <br />Realista e Interactiva
+                </h1>
+                <p className="text-white/85 font-extrabold text-sm sm:text-lg max-w-2xl">
+                    Gráficos de alta definición, trazado fotométrico de rayos y manipulación directa por arrastre con soporte para **ig:choq.yn**.
+                </p>
+                <button onClick={() => start(0)} className="px-8 py-3 rounded-2xl font-black bg-gradient-to-r from-[#ff2e93] to-[#ff9a00] text-white text-lg border-2 border-[#b4235f] shadow-[0_0_24px_rgba(255,46,147,0.6)]">
+                    🚀 ¡Entrar al Simulador Realista!
+                </button>
+            </div>
+        );
+
+        const App = () => {
+            const [view, setView] = useState('cover');
+            const [idx, setIdx] = useState(0);
+            const [done, setDone] = useState([]);
+
+            return (
+                <div className="app-bg relative screen-min overflow-x-hidden font-['Nunito']">
+                    {view === 'cover' ? <Cover start={(i) => { setIdx(i); setView('lab'); }} /> : <Lab idx={idx} setIdx={setIdx} done={done} markDone={(id) => setDone(d => [...d, id])} goHome={() => setView('cover')} />}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
+```eof
